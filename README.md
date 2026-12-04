@@ -1,5 +1,7 @@
 # 航拍图像地表覆盖分割
 
+组内进度、完整对照结果和复跑说明见 [项目交接](docs/HANDOFF.md)。
+
 给每个像素预测其他、建筑、水体或树木。模型从随机权重开始训练。课程指定的 SyntheWorld 公布了 24,080 对训练图、6,020 对验证图，分辨率均为 512 × 512。训练、增强、选模型和误差分析都使用这两个官方划分。Kaggle 测试图只在确定检查点后交给独立的推理命令。[课程数据卡](https://huggingface.co/datasets/emiliiia/SyntheWorld-Ground-Cover-4Class)
 
 **课程与原赛的训练数据条款存在差异。** 课程指定使用 SyntheWorld 并禁止预训练。课程链接指向的 Duality AI + Lunate AI 公开原赛，其 Data 页 FAQ 将外部训练数据限定为用 FalconEditor、FalconCloud 或 Vibe Sim 创建的数据。仓库按课程要求训练，可在本地导出原赛格式。把 SyntheWorld 的结果上传公开榜之前，请由助教确认适用口径。[原赛数据说明](https://www.kaggle.com/competitions/ground-cover-segmentation-challenge-by-duality-ai-lunate-ai/data) · [原赛评分与格式](https://www.kaggle.com/competitions/ground-cover-segmentation-challenge-by-duality-ai-lunate-ai/overview/evaluation)
