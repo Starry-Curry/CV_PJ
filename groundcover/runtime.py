@@ -8,6 +8,7 @@ import torch
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
+from .blur import KERNELS
 from .layout import CLASSES, IGNORE, read_pairs, sha256
 from .model import UNet
 from .scoring import boundary_confusion, confusion, objective, scores
@@ -48,15 +49,21 @@ def loader(dataset, batch_size, workers, device, shuffle=False):
                       pin_memory=device.type == "cuda")
 
 
-def run_epoch(model, batches, device, amp, optimizer=None, scaler=None, observe=None):
+def run_epoch(model, batches, device, amp, optimizer=None, scaler=None, observe=None, *,
+              blur_target_mix=0.0, blur_target_uniform=False, semantic_boundary_weight=0.0):
     training = optimizer is not None
     model.train(training)
     size = len(CLASSES)
     matrix = torch.zeros((size, size), dtype=torch.int64, device=device)
     band = torch.zeros_like(matrix)
     loss_sum = torch.zeros((), dtype=torch.float64, device=device)
+    blur_bank = None
+    if blur_target_mix:
+        blur_bank = torch.tensor(KERNELS, dtype=torch.float32, device=device)
+        if blur_target_uniform:
+            blur_bank[1:].fill_(1 / blur_bank[0].numel())
     iterator = tqdm(batches, desc="train" if training else "val", leave=False, disable=None)
-    for images, target, ids in iterator:
+    for images, target, ids, *augmentation in iterator:
         if not (target != IGNORE).any():
             continue
         images = images.to(device, non_blocking=True)
@@ -66,7 +73,10 @@ def run_epoch(model, batches, device, amp, optimizer=None, scaler=None, observe=
         with torch.set_grad_enabled(training):
             with torch.autocast(device_type=device.type, enabled=amp):
                 logits, edge_logits = model(images)
-            loss = objective(logits, edge_logits, target)
+            kernel_ids = augmentation[0].to(device, non_blocking=True) if blur_target_mix else None
+            loss = objective(logits, edge_logits, target, blur_target_mix=blur_target_mix,
+                             kernel_ids=kernel_ids, blur_bank=blur_bank,
+                             semantic_boundary_weight=semantic_boundary_weight)
             if not torch.isfinite(loss):
                 raise FloatingPointError(f"Non-finite loss for IDs {ids}")
             if training:

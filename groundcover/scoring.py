@@ -2,6 +2,7 @@
 import torch
 from torch.nn import functional as F
 
+from .blur import blur_targets
 from .layout import CLASSES, IGNORE
 
 N = len(CLASSES)
@@ -21,12 +22,38 @@ def boundaries(target):
     return edge & safe, safe
 
 
-def objective(logits, edge_logits, target):
+def semantic_boundary_loss(logits, target, valid):
+    """Require the correct side's class to beat the other side on both pixels."""
+    safe_target = target.masked_fill(~valid, 0).unsqueeze(1)
+    total = logits.new_zeros(())
+    count = logits.new_zeros(())
+    for axis in (-2, -1):
+        length = target.shape[axis] - 1
+        left, right = (safe_target.narrow(axis, offset, length) for offset in (0, 1))
+        first, second = (logits.narrow(axis, offset, length) for offset in (0, 1))
+        common = valid.narrow(axis, 0, length) & valid.narrow(axis, 1, length)
+        transition = common & (left != right).squeeze(1)
+        first_loss = F.softplus(first.gather(1, right) - first.gather(1, left)).squeeze(1)
+        second_loss = F.softplus(second.gather(1, left) - second.gather(1, right)).squeeze(1)
+        total = total + ((first_loss + second_loss) * transition).sum()
+        count = count + transition.sum()
+    return total / (2 * count.clamp_min(1))
+
+
+def objective(logits, edge_logits, target, *, blur_target_mix=0.0, kernel_ids=None, blur_bank=None,
+              semantic_boundary_weight=0.0):
     valid = target != IGNORE
     logits = logits.float()
-    ce = F.cross_entropy(logits, target, ignore_index=IGNORE, reduction="sum") / valid.sum().clamp_min(1)
     labels = F.one_hot(target.masked_fill(~valid, 0), N).permute(0, 3, 1, 2)
     labels = labels * valid.unsqueeze(1)
+    total_valid = valid.sum().clamp_min(1)
+    if blur_target_mix:
+        hard = labels.float()
+        spread = blur_targets(hard, kernel_ids, blur_bank)
+        supervision = hard.lerp(spread, blur_target_mix)
+        ce = -(logits.log_softmax(dim=1) * supervision * valid.unsqueeze(1)).sum() / total_valid
+    else:
+        ce = F.cross_entropy(logits, target, ignore_index=IGNORE, reduction="sum") / total_valid
     probs = logits.softmax(dim=1) * valid.unsqueeze(1)
     dims = (0, 2, 3)
     truth = labels.sum(dims)
@@ -41,6 +68,8 @@ def objective(logits, edge_logits, target):
         bce = F.binary_cross_entropy_with_logits(edge_logits.float(), edge.float(),
                                                  pos_weight=pos_weight, reduction="none")
         loss = loss + 0.2 * (bce * safe).sum() / safe.sum().clamp_min(1)
+    if semantic_boundary_weight:
+        loss = loss + semantic_boundary_weight * semantic_boundary_loss(logits, target, valid)
     return loss
 
 

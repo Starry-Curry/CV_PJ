@@ -30,7 +30,7 @@ def parse_args():
     parser.add_argument("--resume", action="store_true", help="Continue last.pt in the same run")
     for key, value in defaults.items():
         flag = "--" + key.replace("_", "-")
-        if key == "amp":
+        if isinstance(value, bool):
             parser.add_argument(flag, action=argparse.BooleanOptionalAction)
         elif key == "experiment":
             parser.add_argument(flag, choices=EXPERIMENTS)
@@ -54,8 +54,15 @@ def parse_args():
             or not 16 <= cfg["crop"] <= 512 or cfg["width"] < 8 or cfg["width"] % 8
             or min(cfg["workers"], cfg["limit_train"], cfg["limit_val"], cfg["seed"]) < 0
             or cfg["lr"] <= 0 or cfg["weight_decay"] < 0
-            or not 0 <= cfg.get("water_crop_prob", 0) <= 1):
+            or not 0 <= cfg.get("water_crop_prob", 0) <= 1
+            or not 0 <= cfg.get("blur_prob", 0) <= 1
+            or not 0 <= cfg.get("blur_target_mix", 0) <= 1
+            or not 0 <= cfg.get("semantic_boundary_weight", 0) < math.inf):
         parser.error("Invalid training settings; see configs/train.json")
+    if cfg.get("blur_target_mix", 0) and not cfg.get("blur_prob", 0):
+        parser.error("--blur-target-mix requires a positive --blur-prob")
+    if cfg.get("blur_target_uniform", False) and not cfg.get("blur_target_mix", 0):
+        parser.error("--blur-target-uniform requires a positive --blur-target-mix")
     return cfg, root, out, choose_device(args.device), args.resume
 
 
@@ -82,7 +89,7 @@ def environment(device):
 def fit(cfg, root, out, device, resume):
     rows, source = course_data(root)
     train = CourseTiles(root, rows, "train", crop=cfg["crop"], limit=cfg["limit_train"],
-                        water_crop_prob=cfg.get("water_crop_prob", 0.0))
+                        water_crop_prob=cfg.get("water_crop_prob", 0.0), blur_prob=cfg.get("blur_prob", 0.0))
     val = CourseTiles(root, rows, "val", limit=cfg["limit_val"])
     if cfg["experiment"] in ("style", "full") and min(cfg["batch_size"], len(train)) < 2:
         raise ValueError("MixStyle needs at least two training examples in a batch.")
@@ -128,7 +135,10 @@ def fit(cfg, root, out, device, resume):
         lr = learning_rate(cfg["lr"], epoch, cfg["epochs"])
         for group in optimizer.param_groups:
             group["lr"] = lr
-        tr, _ = run_epoch(model, train_loader, device, amp, optimizer, scaler)
+        tr, _ = run_epoch(model, train_loader, device, amp, optimizer, scaler,
+                          blur_target_mix=cfg.get("blur_target_mix", 0.0),
+                          blur_target_uniform=cfg.get("blur_target_uniform", False),
+                          semantic_boundary_weight=cfg.get("semantic_boundary_weight", 0.0))
         va, _ = run_epoch(model, val_loader, device, amp)
         row = {"epoch": epoch, "lr": lr, "seconds": time.monotonic() - started,
                **{"train_" + k: v for k, v in tr.items()}, **{"val_" + k: v for k, v in va.items()}}

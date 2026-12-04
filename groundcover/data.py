@@ -5,9 +5,10 @@ import torch
 from PIL import Image, ImageEnhance, ImageFilter
 from torch.utils.data import Dataset
 
+from .blur import augment_blur, oblique_motion_blur
 from .layout import CLASSES, IGNORE
 
-VIEWS = ("clean", "haze", "blur")
+VIEWS = ("clean", "haze", "blur", "motion")
 
 
 def select_pairs(rows, split, limit=0):
@@ -53,7 +54,8 @@ def crop_origin(mask, size, water_probability):
 
 
 class CourseTiles(Dataset):
-    def __init__(self, root, rows, split, crop=384, view="clean", limit=0, water_crop_prob=0.0):
+    def __init__(self, root, rows, split, crop=384, view="clean", limit=0, water_crop_prob=0.0,
+                 blur_prob=0.0):
         if split not in ("train", "val") or view not in VIEWS:
             raise ValueError("Unknown split or validation view")
         self.root = root
@@ -61,6 +63,7 @@ class CourseTiles(Dataset):
         self.train = split == "train"
         self.crop = crop
         self.water_crop_prob = water_crop_prob
+        self.blur_prob = blur_prob if self.train else 0.0
         self.view = view
 
     def __len__(self):
@@ -88,4 +91,11 @@ class CourseTiles(Dataset):
             image = Image.blend(image, Image.new("RGB", image.size, (220, 220, 220)), 0.25)
         elif self.view == "blur":
             image = image.filter(ImageFilter.GaussianBlur(radius=1.5))
-        return image_tensor(image), torch.from_numpy(np.ascontiguousarray(mask)).long(), row.id
+        elif self.view == "motion":
+            image = oblique_motion_blur(image)
+        target = torch.from_numpy(np.ascontiguousarray(mask)).long()
+        if self.blur_prob:
+            blur_rng = random.Random(f"{torch.initial_seed()}:{index}")
+            image, kernel_id = augment_blur(image, self.blur_prob, blur_rng)
+            return image_tensor(image), target, row.id, kernel_id
+        return image_tensor(image), target, row.id

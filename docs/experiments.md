@@ -43,6 +43,18 @@ U-Net 的跳连为基线提供结构先验。MixStyle 来自源域特征统计�
 
 `val_boundary_miou` 仅在**真值边界带**内累积语义混淆矩阵。边界带包含相邻异类像素两侧及其一像素扩张，排除忽略区邻域。它用于区分“轮廓更准”和“地物内部更准”两种收益。论文结果表可用干净宏 Dice、mIoU、建筑/水体/树木 Dice、边界带 mIoU、薄雾与模糊下的宏 Dice 下降量。附表保留包含其他类在内的四类明细。
 
+## 模糊条件下的监督与上下文对照
+
+原宽度的 `full` 在完整验证集的高斯模糊视图上得分最高，宽度 48 的 `edge` 在干净边界带上得分最高。为检验图像与监督是否应该一起考虑，我们设计**同核软标签**。训练时为 RGB 采样离散高斯或线性运动核。在有标注的像素上，用同一个核卷积四类 one-hot 掩码，按核覆盖到的有效像素权重归一化，再与原硬标签插值。只有交叉熵读取该软分布，Dice、掩码和验证指标仍按原类别。清晰图用单位核，图像边缘保持硬标签，填充值 255 无损失权重。推理网络和参数量保持一致。
+
+模糊增强已有先例，CCMBA 按语义区域合成空间变化的运动模糊。标签放松也已有先例，Zhu 等最大化边缘邻域类别的概率和。同核软标签在此项目中的假设是，给定模糊方向和强度时，核加权的局部类别比例能提供更合适的监督。`rgb-blur` 保留硬标签，`uniform-soft-targets` 对相同的模糊样本使用固定 5×5 均匀混合，`matched-soft-targets` 使用该图确切的核权重。三组共享输入增强和插值权重。与两个对照都比较，才能分辨收益来自增强、通用软化还是核匹配。 [CCMBA，CVPR 2023](https://openaccess.thecvf.com/content/CVPR2023/papers/Aakanksha_Improving_Robustness_of_Semantic_Segmentation_to_Motion-Blur_Using_Class-Centric_Augmentation_CVPR_2023_paper.pdf#page=1) · [边界标签放松，CVPR 2019](https://openaccess.thecvf.com/content_CVPR_2019/papers/Zhu_Improving_Semantic_Segmentation_via_Video_Propagation_and_Label_Relaxation_CVPR_2019_paper.pdf#page=4)
+
+`semantic-boundary` 在最终语义 logits 上对四邻域的有效异类像素施加双向类别排序损失。每一侧的真值类别都应超过另一侧的类别。同一组其余设置沿用 `edge`，所以可以测出这项监督相对于辅助二分类边界头的增益。已有 Active Boundary Loss 优化边界的方向对齐，BASeg 结合空间和结构惩罚。这里使用相邻标签对和两边 logits，省去边界匹配网络，也保留与其他增强的独立对照。 [Active Boundary Loss，AAAI 2022](https://arxiv.org/abs/2102.02696) · [BASeg，2026 预印本](https://arxiv.org/abs/2608.15683)
+
+`full-image` 将训练裁块从 384×384 改为 512×512，模型宽度和优化步数保持一致，并应同时报告用时。完整上下文有效时，可再测轻量多尺度解码。现有 CCASeg 在 iSAID 上检验过多尺度卷积交叉注意力。 [CCASeg，WACV 2025](https://openaccess.thecvf.com/content/WACV2025/papers/Yoo_CCASeg_Decoding_Multi-Scale_Context_with_Convolutional_Cross-Attention_for_Semantic_Segmentation_WACV_2025_paper.pdf#page=1)
+
+[筛选配置](../configs/augmentation-pilots.json)用固定的 4,096 对训练样本、1,024 对验证样本、种子 42 和 6 轮训练比较这六个方案。`clean` 为干净图，`blur` 为半径 1.5 的高斯模糊，`motion` 为未用于训练增强的较长斜向运动模糊。对照最终汇报同时看干净宏 Dice、两种模糊下的宏 Dice 和边界带 mIoU。筛选结果用于确定值得用全量训练复核的方案。
+
 ## 课程提交与 10 分钟展示
 
 按课程安排，第 15–16 周小组展示，第 18 周 1 月 5 日向 eLearning 提交。最终提交保留代码提交号、所用 `config.json`、`best.pt` 或可访问的外链、逐轮 `history.csv`。用 `groundcover.report` 从同一份日志出曲线和消融表。论文采用 CVPR 2027 双栏模板，按课程要求控制正文在 8 页以内，参考文献另计。可用约 1 页介绍任务与域差异，2 页说明方法，1 页说明设置，3 页呈现消融/扰动/失败案例，1 页讨论局限与结论。[CVPR 2027 官方模板](https://github.com/cvpr-org/author-kit)

@@ -9,10 +9,11 @@ import torch
 from PIL import Image
 from torch import nn
 
+from groundcover.blur import KERNELS, RGB_FILTERS, blur_targets
 from groundcover.data import crop_origin
 from groundcover.layout import FIELDS, read_pairs
 from groundcover.predict import predict_image
-from groundcover.scoring import boundaries, confusion, objective, scores
+from groundcover.scoring import boundaries, confusion, objective, scores, semantic_boundary_loss
 from groundcover.submission import COLUMNS, encode, export
 from groundcover.train import fit
 
@@ -98,6 +99,43 @@ class DataContracts(unittest.TestCase):
         expected = np.concatenate((raw, np.zeros_like(raw[:, :, :1])), axis=2).argmax(2)
         actual = predict_image(PixelModel(), Image.fromarray(pixels), torch.device("cpu"), 24, 8, 2)
         np.testing.assert_array_equal(actual, expected)
+
+    def test_mask_and_rgb_impulse_use_the_same_directional_kernels(self):
+        mask = np.zeros((11, 11), dtype=np.uint8)
+        mask[5, 5] = 1
+        labels = torch.nn.functional.one_hot(torch.from_numpy(mask).long(), 2)
+        labels = labels.permute(2, 0, 1)[None].float()
+        bank = torch.tensor(KERNELS, dtype=torch.float32)
+        rgb = Image.fromarray(mask * 255).convert("RGB")
+        for index, rgb_filter in enumerate(RGB_FILTERS, start=1):
+            spread = blur_targets(labels, torch.tensor([index]), bank)
+            rgb_blurred = np.asarray(rgb.filter(rgb_filter))[:, :, 0] / 255
+            np.testing.assert_allclose(rgb_blurred, spread[0, 1], atol=1 / 255)
+        torch.testing.assert_close(blur_targets(labels, torch.tensor([0]), bank), labels)
+
+    def test_soft_targets_and_final_boundaries_ignore_void(self):
+        target = torch.zeros((1, 9, 9), dtype=torch.long)
+        target[:, :, 5:] = 1
+        target[:, 4, 4] = 255
+        labels = torch.nn.functional.one_hot(target.masked_fill(target == 255, 0), 4)
+        labels = labels.permute(0, 3, 1, 2) * (target != 255).unsqueeze(1)
+        bank = torch.tensor(KERNELS, dtype=torch.float32)
+        spread = blur_targets(labels.float(), torch.tensor([2]), bank)
+        self.assertAlmostEqual(spread[0, :, 4, 5].sum().item(), 1.0)
+        self.assertGreater(spread[0, 0, 4, 5].item(), 0.0)
+        self.assertEqual(spread[0, 2, 4, 5].item(), 0.0)
+        logits = labels.float() * 5
+        valid = target != 255
+        correct = semantic_boundary_loss(logits, target, valid)
+        reversed_scores = semantic_boundary_loss(-logits, target, valid)
+        self.assertLess(correct.item(), reversed_scores.item())
+        changed = logits.clone()
+        changed[0, :, 4, 4] = 100.0
+        torch.testing.assert_close(correct, semantic_boundary_loss(changed, target, valid))
+        torch.testing.assert_close(
+            objective(logits, None, target, blur_target_mix=0.35, kernel_ids=torch.tensor([2]), blur_bank=bank),
+            objective(changed, None, target, blur_target_mix=0.35, kernel_ids=torch.tensor([2]), blur_bank=bank),
+        )
 
 
 class ResumeContract(unittest.TestCase):

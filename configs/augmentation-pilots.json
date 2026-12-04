@@ -1,0 +1,21 @@
+{
+  "shared": {
+    "experiment": "edge",
+    "seed": 42,
+    "epochs": 6,
+    "width": 48,
+    "crop": 384,
+    "batch_size": 4,
+    "limit_train": 4096,
+    "limit_val": 1024
+  },
+  "runs": {
+    "reference": {},
+    "rgb-blur": {"blur_prob": 0.35},
+    "uniform-soft-targets": {"blur_prob": 0.35, "blur_target_mix": 0.35, "blur_target_uniform": true},
+    "matched-soft-targets": {"blur_prob": 0.35, "blur_target_mix": 0.35},
+    "semantic-boundary": {"semantic_boundary_weight": 0.05},
+    "full-image": {"crop": 512}
+  },
+  "views": ["clean", "blur", "motion"]
+}
