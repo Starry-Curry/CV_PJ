@@ -25,7 +25,9 @@
 - 同样固定在宽度 48 时，`edge` 相比 `baseline` 的边界带 mIoU 提高 0.36 个百分点，干净宏 Dice 提高 0.06 个百分点。
 - MixStyle 对高斯模糊的效果随宽度变化。加入边界监督的配对中，`full` 相比 `edge` 在宽度 32 提升 1.20 个百分点，在宽度 48 下降 3.48 个百分点。无边界监督的配对也出现同方向的反转。这是种子 42 在 SyntheWorld 验证集上的观察结果。
 
-[主实验原始精度 CSV](results/main-results.csv) · [结果对比图](results/results-overview.png)
+[主实验原始精度 CSV](results/main-results.csv) · [结果对比图](results/results-overview.png) · [八组逐轮验证曲线](results/learning-curves.png)
+
+可视化 ZIP 在服务器 OSS 挂载目录的 `/mnt/data/CV_PJ/handoff/visuals-2026-12-05/CV_PJ_results_visuals_2026-12-05.zip`。内含三页 PDF、三张 PNG、主实验和预实验 CSV，以及阅读说明。预测示例对照了同两张验证图在干净和高斯模糊下的结果，黄色标出错误像素。
 
 ## 增强预实验
 
@@ -88,6 +90,6 @@ git worktree add --detach "$STAGING/source-86fa965" 86fa965
 ## 组内审阅与剩余任务
 
 - **目前可以先审阅。** 已归档的八组主实验和六组预实验足以开始写课程论文与制作展示。
-- 如果组内决定补正式训练，优先各跑一组全量 `edge width=48` 对照，分别只打开 `--blur-prob 0.35` 或改为 `--crop 512`。沿用 40 轮和完整划分，报告干净与受扰动分数及用时。额外种子用于核对边界收益和宽度交互。
+- 两组全量补做已在 PPU 上排程。以宽度 48 的 `edge` 为对照，先只打开 `--blur-prob 0.35`，然后单独改用 `--crop 512`。各跑 40 轮，沿用完整划分、种子 42 和批量 4。每组完成后评估干净、薄雾、高斯和运动模糊，逐组生成对比表。配置、状态和对比结果归档到 `/mnt/data/CV_PJ/formal-s42-86fa965/full-followups/`，检查点沿用上表的目录布局，第 1 轮、每 5 轮和最终轮备份。
 - 课程论文主结果表使用全量验证成绩，预实验单列。正文用 CVPR 2027 双栏模板，按课程要求控制在 8 页以内。正式提交包还需整合 PDF、代码、最佳检查点链接和逐轮日志。
 - Kaggle 测试推理是独立环节。公开榜提交前，由组内向助教确认课程数据与原赛的适用规则。 [推理与提交说明](../README.md#测试图推理与本地提交文件)
