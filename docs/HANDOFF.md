@@ -1,6 +1,6 @@
 # 航拍地表覆盖分割项目交接
 
-**组内审阅可以开始。** 八组全量主实验与六组增强预实验均已完成。干净验证集和边界带上得分最高的是 `edge` 宽度 48，模糊图上得分最高的是 `full` 宽度 32。结果更新至 2026 年 12 月 5 日。
+**八组全量主实验、六组增强预实验和 RGB 模糊全量对照均已完成。** 宽度 48 的 `edge` 在已完成模型中仍是干净验证集首选，RGB 模糊训练是两种模糊评估的首选。512 整图训练进行中。状态更新至 2026 年 12 月 5 日。
 
 ## 任务与实验口径
 
@@ -27,7 +27,7 @@
 
 [主实验原始精度 CSV](results/main-results.csv) · [结果对比图](results/results-overview.png) · [八组逐轮验证曲线](results/learning-curves.png)
 
-可视化 ZIP 在服务器 OSS 挂载目录的 `/mnt/data/CV_PJ/handoff/visuals-2026-12-05/CV_PJ_results_visuals_2026-12-05.zip`。内含三页 PDF、三张 PNG、主实验和预实验 CSV，以及阅读说明。预测示例对照了同两张验证图在干净和高斯模糊下的结果，黄色标出错误像素。
+可视化包汇集五页 PDF、五张 PNG 和原始 CSV，包括两组补做目前可用的结果和同图预测对照。黄色标出错误像素。 [下载组内可视化 ZIP](https://github.com/Starry-Curry/CV_PJ/releases/download/course-review-2026-12-05/CV_PJ_results_visuals_2026-12-05_followups.zip)
 
 ## 增强预实验
 
@@ -45,20 +45,35 @@
 
 [增强筛选配置](../configs/augmentation-pilots.json) · [预实验原始精度 CSV](results/augmentation-pilots.csv)
 
+## 全量补做
+
+两组均从随机权重开始，沿用宽度 48 的 `edge`、种子 42、批量 4 和官方完整划分。RGB 组以 0.35 概率对训练 RGB 加模糊，标签保持硬标签。512 组使用完整图像训练。评估使用同一批 6,020 张图，检查点按干净验证宏 Dice 选择。
+
+| 完成的配置 | 最佳轮 | 干净宏 Dice | 薄雾宏 Dice | 高斯模糊宏 Dice | 运动模糊宏 Dice | 干净边界带 mIoU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 宽度 48 edge 对照 | 39 | 97.3562% | 97.2149% | 90.7673% | 85.0940% | 83.3790% |
+| 只模糊训练 RGB | 40 | 97.2822% | 97.1646% | 95.8967% | 90.7209% | 82.8916% |
+
+只模糊训练 RGB 在高斯模糊和运动模糊分别提升 5.13 和 5.63 个百分点，干净宏 Dice 下降 0.07 个百分点。干净边界带 mIoU 下降 0.49 个百分点。两组训练用时均约 4.49 小时。运动模糊采用与训练不同的较长斜向核。
+
+512 整图组在本快照已完成第 24/40 轮。截至该轮，最高干净宏 Dice 为 97.3593%（第 24 轮），同轮干净 mIoU 为 94.8957%，边界带 mIoU 为 83.3737%。最后五轮平均 10.8 分钟。整图组的四种完整评估将在 40 轮结束后生成。
+
+[补做对比图](results/full-followups.png) · [已完成补做原始精度 CSV](results/full-followup-results.csv) · [快照进度](results/followup-status.json)
+
 ## 源码与可恢复产物
 
 | 产物 | 版本或服务器路径 |
 | --- | --- |
 | 八组全量实验源码 | `86fa9653004268394e69c0cfaaf88541f78a3dbd` |
-| 六组预实验源码 | `7754b1ce1f7f8998713225900bcde0483a31effe` |
+| 六组预实验与两组全量补做源码 | `7754b1ce1f7f8998713225900bcde0483a31effe` |
 | 完整数据 ZIP、源清单和审计 | `/mnt/data/CV_PJ/syntheworld-809a459/` |
 | 干净验证首选模型 | `/mnt/data/CV_PJ/formal-s42-86fa965/edge-w48-s42/epoch-40/best.pt` |
-| 模糊验证首选模型 | `/mnt/data/CV_PJ/formal-s42-86fa965/full-s42/epoch-40/best.pt` |
+| 模糊验证首选模型 | `/mnt/data/CV_PJ/formal-s42-86fa965/followup-rgb-blur-w48-s42/epoch-40/best.pt` |
 | 训练配置、逐轮日志和续训状态 | `/mnt/data/CV_PJ/formal-s42-86fa965/<运行名>/epoch-*/` |
 | 三种扰动的原始评分、混淆矩阵和同图示例 | `/mnt/data/CV_PJ/formal-s42-86fa965/overnight/evaluations/` |
 | 预实验分组评估与可恢复代码 | `/mnt/data/CV_PJ/formal-s42-86fa965/augmentation-pilots/` |
 
-归档目录名表示保存时已完成的训练轮数。`best.pt` 记录所选最佳轮，`last.pt` 保存最新模型和优化器状态。比如加宽 `edge` 的第 40 轮归档中，`best.pt` 对应第 39 轮。归档目录内可运行 `sha256sum -c SHA256SUMS` 校验文件。数据和权重通过服务器挂载目录交接，GitHub 上提供代码和精简结果。
+归档目录名表示保存时已完成的训练轮数。`best.pt` 记录所选最佳轮，`last.pt` 保存最新模型和优化器状态。比如加宽 `edge` 的第 40 轮归档中，`best.pt` 对应第 39 轮。归档目录内可运行 `sha256sum -c SHA256SUMS` 校验文件。完整数据、全部检查点与续训文件存放于 OSS。组员可下载两份约 62 MiB 的推理权重。 [干净验证首选模型](https://github.com/Starry-Curry/CV_PJ/releases/download/course-review-2026-12-05/edge-w48-s42-best.pt) · [模糊验证首选模型](https://github.com/Starry-Curry/CV_PJ/releases/download/course-review-2026-12-05/followup-rgb-blur-w48-s42-best.pt) · [Release 与 SHA-256 校验](https://github.com/Starry-Curry/CV_PJ/releases/tag/course-review-2026-12-05)
 
 ## 在 DSW 复跑
 
@@ -90,6 +105,6 @@ git worktree add --detach "$STAGING/source-86fa965" 86fa965
 ## 组内审阅与剩余任务
 
 - **目前可以先审阅。** 已归档的八组主实验和六组预实验足以开始写课程论文与制作展示。
-- 两组全量补做已在 PPU 上排程。以宽度 48 的 `edge` 为对照，先只打开 `--blur-prob 0.35`，然后单独改用 `--crop 512`。各跑 40 轮，沿用完整划分、种子 42 和批量 4。每组完成后评估干净、薄雾、高斯和运动模糊，逐组生成对比表。配置、状态和对比结果归档到 `/mnt/data/CV_PJ/formal-s42-86fa965/full-followups/`，检查点沿用上表的目录布局，第 1 轮、每 5 轮和最终轮备份。
+- 等 512 整图组完成，再汇总四种评估、边界指标和实际训练用时。全量补做的配置、状态和对比结果归档到 `/mnt/data/CV_PJ/formal-s42-86fa965/full-followups/`，检查点在第 1 轮、每 5 轮和最终轮备份。
 - 课程论文主结果表使用全量验证成绩，预实验单列。正文用 CVPR 2027 双栏模板，按课程要求控制在 8 页以内。正式提交包还需整合 PDF、代码、最佳检查点链接和逐轮日志。
 - Kaggle 测试推理是独立环节。公开榜提交前，由组内向助教确认课程数据与原赛的适用规则。 [推理与提交说明](../README.md#测试图推理与本地提交文件)

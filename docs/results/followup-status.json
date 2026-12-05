@@ -1,0 +1,11 @@
+{
+  "as_of": "2026-12-05T09:47+08:00",
+  "full_image_epochs": 24,
+  "full_image_best_epoch": 24,
+  "full_image_best_dice": 0.9735927322956086,
+  "full_image_best_miou": 0.9489567075445371,
+  "full_image_best_boundary_miou": 0.8337366178191543,
+  "full_image_epoch_seconds": 649.8579530935734,
+  "full_image_oss_checkpoint_epoch": 20,
+  "full_image_evaluation_complete": false
+}
